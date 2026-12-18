@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>UI harness</title><link rel="stylesheet" href="/styles/main.css" /></head>
+<body><div id="app">
+<header class="app-header"><h1>harness</h1></header>
+<main class="app-main">
+<section class="tab-panel is-active" id="tab-input"></section><section class="tab-panel" id="tab-analysis"></section>
+<section class="tab-panel" id="tab-raceView"></section><section class="tab-panel" id="tab-verify"></section></main>
+<nav class="tabbar"><button class="is-active" data-tab="input">入力</button><button data-tab="analysis">解析</button><button data-tab="raceView">3D観戦</button><button data-tab="verify">検証</button></nav>
+</div><div id="toast-root"></div>
+<script type="module" src="/src/ui/__devHarness.js"></script></body></html>
