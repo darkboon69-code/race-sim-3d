@@ -20,3 +20,11 @@
 ## 完了条件
 - d2定義が空（暫定）でもd1が従来通り動く。旧セーブがエラーなくロード。
 - `grep -n "\\b4\\b\\|=== 5\\|< 5"` 等で5層固定の残存を点検。
+
+## 実装結果（完了）
+- 追加: `D2_FLOOR_DEFS`(10層メタ), `DUNGEON_DEFS`(d1/d2, ボスリスト付き), `getActiveDungeonDef/getActiveFloorDefs/getDungeonFloorCount/getCurrentProgress/getFloorTex/visualFloorIdx/isLastFloorOf`。
+- `getCurrentProgress()`: d1は`state`自身(既存トップレベル項目を維持)、d2は`state.dungeonProgress.d2`。
+- d2の敵・ボス・テクスチャは **Phase 3まで d1資産を暫定参照**（`D2_TEX_MAP`、`DUNGEON_DEFS.d2.*Bosses`にTODO）。d2は酒場UIが無いためPhase 2まで到達不可。
+- 5層固定の置換: initFloors / generateRandomFloorDef(dungeonId) / buildSavePayload / applySaveDataToState / restoreFromSavePayload / checkSecretBossSpawn / renderer cache key / draw3DLegacy / openChest / generateEquipment(未指定時にtier反映, explore中のみ) / 階段(上りは直上階, d1踏破イベントはd1のみ) / departToDungeon / HUD・ログ・確認文言。
+- d2のマスター/超裏ボス撃破処理(`beatMaster`等)は `isD1Run` で現状d1限定（Phase 3で追加）。
+- 検証: node構文OK、Playwrightでd1(5層)/d2(10層)生成、全階層の描画スモーク、d2 B7F保存→復元(寒波Lv/座標)、d2欠落の旧形式セーブ復元でコンソールエラー0。
