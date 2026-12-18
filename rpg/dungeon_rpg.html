@@ -4346,6 +4346,54 @@
     IMAGES[k] = img;
   });
 
+  // d2用の敵画像：既存画像を流用し、起動後にCanvasで色調変換した派生画像を生成（外部画像/Base64追加なし）
+  // tint = [目標色相(0-360), 彩度倍率, 明度倍率]。生成完了まで元画像を暫定表示する。
+  let tintJobSeq = 0;
+  function registerTintedImage(newKey, srcKey, tint) {
+    ASSET_URLS[newKey] = ASSET_URLS[srcKey];
+    IMAGES[newKey] = IMAGES[srcKey];
+    const src = IMAGES[srcKey];
+    if (!src) return;
+    const make = () => {
+      try {
+        const nw = src.naturalWidth, nh = src.naturalHeight;
+        if (!nw || !nh) return;
+        const sc = Math.min(1, 256 / Math.max(nw, nh));
+        const cw = Math.max(1, Math.round(nw * sc)), ch = Math.max(1, Math.round(nh * sc));
+        const cv = document.createElement('canvas');
+        cv.width = cw; cv.height = ch;
+        const cx = cv.getContext('2d');
+        cx.drawImage(src, 0, 0, cw, ch);
+        const id = cx.getImageData(0, 0, cw, ch);
+        const d = id.data;
+        const th = (tint[0] % 360) / 60, sm = tint[1], vm = tint[2];
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i + 3] === 0) continue;
+          const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255;
+          const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+          const s0 = mx === 0 ? 0 : (mx - mn) / mx;
+          const s1 = s0 < 0.1 ? 0.18 * sm : Math.min(1, (0.3 + 0.6 * s0) * sm);
+          const v1 = Math.min(1, mx * vm);
+          // HSV(目標色相, s1, v1) -> RGB
+          const c = v1 * s1, hh = th, x = c * (1 - Math.abs((hh % 2) - 1)), m = v1 - c;
+          let rr = 0, gg = 0, bb = 0;
+          if (hh < 1) { rr = c; gg = x; } else if (hh < 2) { rr = x; gg = c; } else if (hh < 3) { gg = c; bb = x; }
+          else if (hh < 4) { gg = x; bb = c; } else if (hh < 5) { rr = x; bb = c; } else { rr = c; bb = x; }
+          d[i] = Math.round((rr + m) * 255); d[i + 1] = Math.round((gg + m) * 255); d[i + 2] = Math.round((bb + m) * 255);
+        }
+        cx.putImageData(id, 0, 0);
+        const url = cv.toDataURL('image/webp', 0.86);
+        const im = new Image();
+        im.onload = () => { IMAGES[newKey] = im; };
+        im.src = url;
+        ASSET_URLS[newKey] = url;
+      } catch (e) { /* 失敗時は元画像のまま */ }
+    };
+    const delay = 40 * (tintJobSeq++);
+    if (src.complete && src.naturalWidth > 0) setTimeout(make, delay);
+    else src.addEventListener('load', () => setTimeout(make, delay), { once: true });
+  }
+
   /* =========================================================
    * 4. マスターデータ（ゴブリン系7種・新ステータス・スキル・マップ）
    * ========================================================= */
@@ -4902,6 +4950,141 @@
     { name: 'B5F', subtitle: 'B5F 最深封鎖区（混沌）',      level: 5, theme: 'b5',  start: { x: 1, y: 11, dir: 1 }, secretPos: { x: 6, y: 6, type: 'abyss_emperor' },   grid: [], spawns: [] }
   ];
 
+
+  // =========================================================
+  // 蒼氷の古代神殿(d2) 敵データ（既存画像の色調変換流用）
+  // 行: [key, 名, 種族, 元画像, tint[色相,彩度,明度], hp, atk, def, agi, 弱点, 耐性, 技名]
+  // =========================================================
+  const D2_NORMALS = [
+    ['d2_ice_slime',        '氷結スライム',     '粘液',   'cave_slime',       [195, 1.1, 1.1], 320, 52, 24,  8, 'fe', 'i', '凍結粘液弾'],
+    ['d2_frost_bat',        '霜羽コウモリ',     '妖獣',   'dungeon_bat',      [195, 1.0, 1.2], 340, 54, 24, 22, 'f',  'i', '氷刃の翼撃'],
+    ['d2_frost_goblin',     '氷結ゴブリン',     '亜人',   'goblin_scout',     [200, 1.0, 1.1], 360, 56, 26, 16, 'fe', '',  '凍える棍棒'],
+    ['d2_ice_skeleton',     '氷骨の兵士',       '死霊',   'skeleton_soldier', [205, 0.9, 1.2], 390, 58, 28, 12, 'f',  'i', '氷骨の凍結斬'],
+    ['d2_frozen_toad',      '凍れる大蛙',       '両生',   'poison_frog',      [190, 1.0, 1.1], 410, 60, 28, 14, 'fe', '',  '氷舌の絡め取り'],
+    ['d2_icicle_worm',      '氷柱ワーム',       '蟲',     'sewer_worm',       [200, 1.0, 1.1], 440, 62, 29, 12, 'f',  'i', '氷柱の突き上げ'],
+    ['d2_frost_moth',       '霜鱗の蛾',         '妖虫',   'vampire_moth',     [185, 1.1, 1.2], 460, 64, 29, 20, 'fe', '',  '凍てつく鱗粉'],
+    ['d2_crystal_centipede','晶殻ムカデ',       '蟲',     'armor_centipede',  [250, 1.0, 1.1], 480, 66, 31, 15, 'e',  'p', '晶殻の締め上げ'],
+    ['d2_frozen_banshee',   '凍嘆の亡霊',       '亡霊',   'wailing_banshee',  [200, 1.0, 1.2], 500, 68, 32, 21, 'f',  'i', '凍嘆の叫び'],
+    ['d2_frost_mummy',      '霜蝕のミイラ',     '死霊',   'mummy_guard',      [190, 0.8, 1.2], 520, 70, 32, 14, 'f',  'p', '霜蝕の包帯絞め'],
+    ['d2_holy_armor',       '聖堂の凍鎧',       '魔像',   'cursed_armor',     [210, 0.9, 1.3], 540, 72, 32, 16, 'e',  'p', '氷剣の聖断'],
+    ['d2_frost_hound',      '氷牙のハウンド',   '魔獣',   'hell_hound',       [200, 1.0, 1.1], 560, 74, 33, 24, 'f',  '',  '氷牙の連続咬み'],
+    ['d2_ice_gargoyle',     '氷嵐ガーゴイル',   '魔像',   'iron_gargoyle',    [210, 1.0, 1.15], 620, 78, 35, 16, 'e', 'p', '氷嵐の翼撃'],
+    ['d2_frost_demon',      '氷獄の悪魔',       '魔族',   'crimson_demon',    [195, 1.0, 1.1], 680, 82, 36, 20, 'fe', '',  '氷獄の凍結棍'],
+    ['d2_void_wraith',      '虚氷の亡霊',       '亡霊',   'wailing_banshee',  [250, 0.8, 0.9], 700, 84, 37, 22, 'f',  '',  '虚氷の呪詛'],
+    ['d2_void_armor',       '虚氷の鎧騎士',     '魔像',   'cursed_armor',     [240, 0.8, 0.95], 740, 86, 37, 17, 'e', 'p', '虚氷の断罪剣'],
+    ['d2_void_gargoyle',    '終焉の氷像',       '魔像',   'stone_gargoyle',   [235, 0.8, 1.0], 780, 88, 38, 18, 'fe', '',  '終焉の氷塊落とし'],
+    ['d2_void_hound',       '終焉の氷狼',       '魔獣',   'hell_hound',       [230, 0.8, 1.0], 820, 90, 38, 25, 'f',  '',  '終焉の氷牙']
+  ];
+  // 行: [階idx, 区分(mid/floor/secret), key, 名, 種族, 元画像, tint, hp, atk, def, agi, 弱点, 耐性, 技名, 障壁枚数, 特殊]
+  // 特殊: 'gate'=B5中間大ボス, 'master'=B10マスター, 'grand'=B10超裏ボス（HP50%でフェーズ2）
+  const D2_BOSSES = [
+    [0, 'floor',  'd2_frost_guardian', 'フロストガーディアン',   '氷の守護像', 'stone_gargoyle',    [200, 1.0, 1.1],  920, 68, 30, 14, 'fe', 'p', '氷盾のシールドクラッシュ', 2, ''],
+    [0, 'mid',    'd2_frost_fang_wolf','氷牙ウルフ',             '氷狼',       'hell_hound',        [195, 1.0, 1.15], 680, 64, 26, 26, 'f',  '',  '氷牙の連続咬み', 2, ''],
+    [0, 'secret', 'd2_ice_archmage',   '氷結の魔導卿',           '裏ボス・魔導', 'goblin_archmage', [200, 1.0, 1.15], 1200, 72, 33, 18, 'f', 'i', '絶対零度の氷槍嵐', 2, ''],
+    [1, 'floor',  'd2_ice_golem',      'アイスゴーレム',         '氷の巨像',   'hobgoblin_general', [205, 0.8, 1.2],  1050, 68, 30, 12, 'fe', 'p', '氷塊の叩きつけ', 2, ''],
+    [1, 'mid',    'd2_frozen_librarian','凍てつく司書',          '氷の司書',   'goblin_high_shaman',[210, 0.9, 1.2],  760, 64, 26, 17, 'e',  'i', '凍結書の禁呪', 2, ''],
+    [1, 'secret', 'd2_azure_dragon',   '蒼銀の魔龍',             '裏ボス・魔龍', 'hydra_leviathan', [200, 1.0, 1.2], 1320, 72, 33, 17, 'fe', 'i', '蒼銀の氷龍ブレス', 2, ''],
+    [2, 'floor',  'd2_blizzard_wyvern','ブリザードワイバーン',   '氷竜',       'beelzebub_lord',    [190, 1.0, 1.1], 1120, 74, 32, 22, 'fe', 'i', '吹雪の翼撃', 2, ''],
+    [2, 'mid',    'd2_icelance_knight','氷槍の騎士',             '氷の騎士',   'skeleton_knight',   [200, 1.0, 1.2],  820, 70, 28, 18, 'f',  'i', '氷槍の連続突き', 2, ''],
+    [2, 'secret', 'd2_blizzard_fairy', '吹雪の妖精王',           '裏ボス・妖精', 'matango_king',   [195, 1.1, 1.3], 1400, 78, 35, 20, 'f',  'i', '吹雪の舞踏', 2, ''],
+    [3, 'floor',  'd2_crystal_mantis', 'クリスタルマンティス',   '晶蟲',       'armor_centipede',   [260, 1.0, 1.1], 1250, 74, 32, 20, 'e',  'p', '晶刃の双鎌', 2, ''],
+    [3, 'mid',    'd2_crystal_knight', '晶鎧の重騎士',           '晶の騎士',   'dullahan_knight',   [250, 1.0, 1.15], 920, 70, 28, 17, 'e',  'p', '晶鎧の重撃', 2, ''],
+    [3, 'secret', 'd2_crystal_queen',  '晶域の女王',             '裏ボス・晶蟲', 'arachne_queen',  [280, 1.1, 1.2], 1550, 78, 35, 19, 'fe', '',  '晶糸の拘束陣', 2, ''],
+    [4, 'floor',  'd2_valkyrie',       '白銀の聖騎士ヴァルキリー','中間大ボス','cursed_armor',      [210, 0.4, 1.5], 1420, 78, 34, 21, 'e',  'p', '白銀の聖剣裁き', 3, 'gate'],
+    [4, 'mid',    'd2_cathedral_warden','聖堂の番人',            '聖堂の守護', 'iron_gargoyle',     [210, 0.5, 1.3], 1020, 75, 30, 16, 'e',  'p', '聖堂の鉄槌', 3, ''],
+    [4, 'secret', 'd2_fallen_saint',   '堕天の聖女',             '裏ボス・聖女', 'wailing_banshee', [280, 0.9, 1.1], 1750, 82, 38, 22, 'f',  'i', '堕天の聖歌', 3, ''],
+    [5, 'floor',  'd2_frost_giant',    'フロストジャイアント',   '氷の巨人',   'hobgoblin_general', [210, 1.0, 1.2], 1500, 84, 36, 14, 'fe', 'p', '氷河の巨拳', 3, ''],
+    [5, 'mid',    'd2_hell_executioner','氷獄の処刑人',          '処刑人',     'abyss_executioner', [200, 1.0, 1.1], 1150, 82, 32, 18, 'e',  'i', '氷獄の断頭斧', 3, ''],
+    [5, 'secret', 'd2_glacier_beast',  '氷河の巨獣',             '裏ボス・巨獣', 'chaos_behemoth',  [195, 1.0, 1.2], 1900, 88, 39, 19, 'fe', 'i', '氷河崩落', 3, ''],
+    [6, 'floor',  'd2_astral_mage',    'アストラルメイジ',       '星の魔導士', 'goblin_archmage',   [45, 1.0, 1.3],  1580, 84, 36, 20, 'f',  'e', '星屑の流星群', 3, ''],
+    [6, 'mid',    'd2_star_dullahan',  '星鎧のデュラハン',       '星の騎士',   'dullahan_knight',   [45, 0.9, 1.1],  1250, 82, 32, 19, 'e',  'p', '星鎧の流星槍', 3, ''],
+    [6, 'secret', 'd2_star_eater',     '星喰いの魔眼',           '裏ボス・魔眼', 'beelzebub_lord',  [55, 1.1, 1.2],  2000, 90, 40, 22, 'fe', '',  '星喰いの凝視', 3, ''],
+    [7, 'floor',  'd2_azure_ifrit',    '蒼炎のイフリート',       '蒼炎の魔神', 'crimson_demon',     [200, 1.2, 1.2], 1680, 84, 36, 20, 'i',  'f', '蒼炎の業火拳', 3, ''],
+    [7, 'mid',    'd2_azure_general',  '蒼炎の魔将',             '魔将',       'goblin_lord',       [200, 1.2, 1.2], 1350, 82, 32, 18, 'i',  'f', '蒼炎の大剣乱舞', 3, ''],
+    [7, 'secret', 'd2_azure_bahamut',  '蒼炎龍バハムート',       '裏ボス・炎龍', 'hydra_leviathan', [210, 1.3, 1.2], 2150, 92, 41, 21, 'i',  'f', '蒼炎のメガフレア', 3, ''],
+    [8, 'floor',  'd2_timekeeper',     'タイムキーパー',         '時の番人',   'lich_lord',         [230, 0.7, 1.0], 1720, 86, 37, 18, 'fe', '',  '刻の凍結宣告', 3, ''],
+    [8, 'mid',    'd2_void_judge',     '虚氷の審判者',           '審判者',     'abyss_executioner', [235, 0.7, 0.95], 1450, 86, 33, 18, 'f',  'i', '虚氷の断罪', 3, ''],
+    [8, 'secret', 'd2_reaper_lord',    '終焉の死神卿',           '裏ボス・死神', 'thanatos_emperor', [230, 0.8, 0.9], 2400, 96, 42, 22, 'fe', '',  '終焉の大鎌', 3, ''],
+    [9, 'floor',  'd2_absolute_zero',  '氷帝アブソリュートゼロ', 'マスターボス', 'chaos_behemoth',  [190, 0.9, 1.3], 1850, 88, 38, 20, 'f',  'i', '絶対零度の氷帝領域', 4, 'master'],
+    [9, 'mid',    'd2_eternal_guard',  '永劫の氷近衛',           '氷の近衛',   'skeleton_knight',   [235, 0.8, 1.2], 1550, 90, 34, 20, 'fe', '',  '永劫の氷刃舞', 3, ''],
+    [9, 'secret', 'd2_chronos',        '星界の古龍クロノス',     '超裏ボス・古龍', 'abyss_emperor', [260, 0.9, 1.2], 2900, 105, 44, 26, 'f', '',  '星界崩壊・刻の終焉', 4, 'grand']
+  ];
+  const D2_MIMICS = [
+    ['d2_ice_mimic',     '氷棺のミミック',   'cursed_coffin_mimic', [195, 1.0, 1.1], 480, 62, 28, 4, 'fe', 'i', '氷棺の噛み砕き'],
+    ['d2_crystal_mimic', '晶箱のミミック',   'pandora_abyss_mimic', [255, 1.0, 1.1], 640, 76, 33, 5, 'fe', 'p', '晶箱の乱れ噛み'],
+    ['d2_abyss_mimic',   '永劫箱のミミック', 'pandora_abyss_mimic', [230, 0.8, 0.9], 780, 86, 37, 5, 'f',  '',  '永劫箱の凍結咀嚼']
+  ];
+  const D2_PHASE2_QUOTES = {
+    gate:   '「……聖なる加護よ、再び我が身を護りたまえ！氷結の障壁、再展開！」',
+    master: '「余を砕くか、旅人よ。ならば絶対零度の障壁を再び纏おう――氷帝の真の力を見よ！」',
+    grand:  '「時の流れすら凍てつかせよう――星界の理に抗えるか、人の子よ！障壁よ、再び！」'
+  };
+  function d2ParseAff(w, r) {
+    const m = { p: 'phys', f: 'fire', i: 'ice', e: 'elec' };
+    const aff = { phys: 'normal', fire: 'normal', ice: 'normal', elec: 'normal' };
+    for (const ch of (r || '')) aff[m[ch]] = 'resist';
+    for (const ch of (w || '')) aff[m[ch]] = 'weak';
+    return aff;
+  }
+  (function buildD2Enemies() {
+    const mkQuotes = (name, skill, kind) => ({
+      intro: kind === 'n' ? `「ヒュオォォ…！凍てつく通路に${name}が立ちはだかった！」` : `「……氷の闇の奥より、${name}が姿を現した！」`,
+      attack: `「ビュオォッ！${name}の『${skill}』が襲いかかる！」`,
+      weak: `「ピシィッ！${name}の氷の身体が弱点を突かれ軋んだ！」`,
+      defeat: kind === 'n' ? `「パキパキ…${name}は砕け散り、氷の粒となって消えた…」` : `「見事だ……${name}の氷の鼓動が、静かに止まった…」`
+    });
+    const fxFor = (aff) => (aff.fire === 'weak' ? { fx: 'enemy_curse', se: 'seEnemyCurse' } : { fx: 'enemy_slash', se: 'seEnemySlash' });
+    D2_NORMALS.forEach((r) => {
+      const [key, name, race, src, tint, hp, atk, def, agi, w, rs, skill] = r;
+      const aff = d2ParseAff(w, rs);
+      ENEMY_TEMPLATES[key] = Object.assign({
+        key, race, name, hp, atk, def, agi, exp: Math.round(hp * 0.5), gold: 0,
+        isBoss: false, isSecret: false, isD2: true, aff, skill, quotes: mkQuotes(name, skill, 'n')
+      }, fxFor(aff));
+      registerTintedImage(key, src, tint);
+    });
+    D2_BOSSES.forEach((r) => {
+      const [fIdx, tier, key, name, race, src, tint, hp, atk, def, agi, w, rs, skill, barrier, sp] = r;
+      const aff = d2ParseAff(w, rs);
+      const quotes = mkQuotes(name, skill, 'b');
+      if (sp && D2_PHASE2_QUOTES[sp]) quotes.phase2 = D2_PHASE2_QUOTES[sp];
+      const expMult = tier === 'mid' ? 0.8 : (tier === 'floor' ? 0.9 : 1.1);
+      ENEMY_TEMPLATES[key] = Object.assign({
+        key, race, name, hp, atk, def, agi, exp: Math.round(hp * expMult * (sp === 'grand' ? 1.3 : 1)), gold: 0,
+        isBoss: tier !== 'mid', isMidBoss: tier === 'mid', isSecret: tier === 'secret',
+        isD2: true, d2Floor: fIdx, barrierMax: barrier, phase2: !!sp, aff, skill, quotes
+      }, fxFor(aff));
+      if (sp === 'master') { ENEMY_TEMPLATES[key].isMasterBoss = true; ENEMY_TEMPLATES[key].isD2Master = true; }
+      if (sp === 'grand')  { ENEMY_TEMPLATES[key].isGrandMaster = true; ENEMY_TEMPLATES[key].isD2Grand = true; }
+      if (sp === 'gate')   { ENEMY_TEMPLATES[key].isD2Gate = true; }
+      registerTintedImage(key, src, tint);
+    });
+    D2_MIMICS.forEach((r) => {
+      const [key, name, src, tint, hp, atk, def, tierN, w, rs, skill] = r;
+      const aff = d2ParseAff(w, rs);
+      ENEMY_TEMPLATES[key] = Object.assign({
+        key, race: '罠箱', name, hp, atk, def, agi: 14, exp: Math.round(hp * 0.45), gold: 0,
+        isBoss: false, isSecret: false, mimicTier: tierN, isD2: true, aff, skill, quotes: mkQuotes(name, skill, 'n')
+      }, { fx: 'enemy_heavy', se: 'seEnemyCurse' });
+      registerTintedImage(key, src, tint);
+    });
+  })();
+  // 階層別の出現テーブル（d2）
+  const D2_ENCOUNTER_WEIGHTS = [
+    [{ type: 'd2_ice_slime', w: 30 }, { type: 'd2_frost_bat', w: 25 }, { type: 'd2_frost_goblin', w: 25 }, { type: 'd2_ice_skeleton', w: 20 }],
+    [{ type: 'd2_ice_slime', w: 18 }, { type: 'd2_frost_bat', w: 22 }, { type: 'd2_frost_goblin', w: 28 }, { type: 'd2_ice_skeleton', w: 32 }],
+    [{ type: 'd2_frozen_toad', w: 34 }, { type: 'd2_icicle_worm', w: 33 }, { type: 'd2_frost_moth', w: 33 }],
+    [{ type: 'd2_icicle_worm', w: 25 }, { type: 'd2_frost_moth', w: 25 }, { type: 'd2_crystal_centipede', w: 50 }],
+    [{ type: 'd2_frozen_banshee', w: 34 }, { type: 'd2_frost_mummy', w: 33 }, { type: 'd2_holy_armor', w: 33 }],
+    [{ type: 'd2_frost_hound', w: 50 }, { type: 'd2_ice_gargoyle', w: 50 }],
+    [{ type: 'd2_ice_gargoyle', w: 40 }, { type: 'd2_frost_demon', w: 35 }, { type: 'd2_frost_hound', w: 25 }],
+    [{ type: 'd2_frost_hound', w: 30 }, { type: 'd2_ice_gargoyle', w: 30 }, { type: 'd2_frost_demon', w: 40 }],
+    [{ type: 'd2_void_wraith', w: 34 }, { type: 'd2_void_armor', w: 33 }, { type: 'd2_void_gargoyle', w: 33 }],
+    [{ type: 'd2_void_armor', w: 25 }, { type: 'd2_void_gargoyle', w: 25 }, { type: 'd2_void_hound', w: 30 }, { type: 'd2_void_wraith', w: 20 }]
+  ];
+  const D2_MIMIC_BY_FLOOR = ['d2_ice_mimic', 'd2_ice_mimic', 'd2_ice_mimic', 'd2_ice_mimic', 'd2_crystal_mimic', 'd2_crystal_mimic', 'd2_crystal_mimic', 'd2_crystal_mimic', 'd2_abyss_mimic', 'd2_abyss_mimic'];
+  const d2BossList = (tier) => D2_BOSSES.filter((r) => r[1] === tier).sort((a, b) => a[0] - b[0]).map((r) => r[2]);
+
   // ---- 複数ダンジョン定義（d1=古びた地下道 / d2=蒼氷の古代神殿）----
   // d2 の敵・テクスチャ・ボスは Phase 3 で本実装。それまでは d1 の既存資産を暫定参照する。
   const D2_FLOOR_DEFS = [
@@ -4922,10 +5105,7 @@
       midBosses:    ['skeleton_knight',    'swamp_gator',   'arachne_queen', 'dullahan_knight', 'abyss_executioner'],
       secretBosses: ['goblin_archmage', 'hydra_leviathan', 'beelzebub_lord', 'thanatos_emperor', 'abyss_emperor'] },
     d2: { id: 'd2', name: '蒼氷の古代神殿', tier: 2, floors: D2_FLOOR_DEFS,
-      // TODO(Phase3): d2専用ボステンプレートに差し替え（暫定: d1最深部の敵を循環）
-      floorBosses:  ['goblin_high_shaman', 'toad_lord', 'matango_king', 'lich_lord', 'chaos_behemoth', 'goblin_high_shaman', 'toad_lord', 'matango_king', 'lich_lord', 'chaos_behemoth'],
-      midBosses:    ['skeleton_knight', 'swamp_gator', 'arachne_queen', 'dullahan_knight', 'abyss_executioner', 'skeleton_knight', 'swamp_gator', 'arachne_queen', 'dullahan_knight', 'abyss_executioner'],
-      secretBosses: ['goblin_archmage', 'hydra_leviathan', 'beelzebub_lord', 'thanatos_emperor', 'abyss_emperor', 'goblin_archmage', 'hydra_leviathan', 'beelzebub_lord', 'thanatos_emperor', 'abyss_emperor'] }
+      floorBosses: d2BossList('floor'), midBosses: d2BossList('mid'), secretBosses: d2BossList('secret') }
   };
 
   // 装備レアリティ定義（generateEquipment で参照）
@@ -5536,9 +5716,9 @@
   function isLastFloorOf(dungeonId, floorIdx) { return floorIdx === getDungeonFloorCount(dungeonId) - 1; }
 
   function rollFloorEnemyType(floorIdx) {
-    // d2 は Phase3 まで d1 の同系統テーブルを暫定使用
-    const wIdx = state.currentDungeonId === 'd2' ? D2_TEX_MAP[Math.min(D2_TEX_MAP.length - 1, floorIdx)] : floorIdx;
-    const tbl = FLOOR_ENCOUNTER_WEIGHTS[wIdx] || FLOOR_ENCOUNTER_WEIGHTS[0];
+    const tbl = state.currentDungeonId === 'd2'
+      ? (D2_ENCOUNTER_WEIGHTS[Math.min(D2_ENCOUNTER_WEIGHTS.length - 1, floorIdx)] || D2_ENCOUNTER_WEIGHTS[0])
+      : (FLOOR_ENCOUNTER_WEIGHTS[floorIdx] || FLOOR_ENCOUNTER_WEIGHTS[0]);
     const sum = tbl.reduce((acc, r) => acc + r.w, 0);
     let r = Math.random() * sum;
     for (const row of tbl) {
@@ -6805,7 +6985,7 @@ ${hName}はすっかり慣れた手つきで担架から転がり落ちた。` }
         : def.grid.map((row) => row.map(() => false));
       const enemies = def.spawns.map((s, i) => {
         const tpl = ENEMY_TEMPLATES[s.type];
-        const depthMult = 1 + idx * 0.14;
+        const depthMult = state.currentDungeonId === 'd2' ? 1 : 1 + idx * 0.14;
         const maxHp = Math.round(tpl.hp * d.hpMult * depthMult);
         return {
           id: `f${idx}_e${i}`, type: s.type, x: s.x, y: s.y, ai: s.ai,
@@ -6922,7 +7102,7 @@ ${hName}はすっかり慣れた手つきで担架から転がり落ちた。` }
       prefix = nPool[Math.floor(Math.random() * nPool.length)];
     }
 
-    const tierIdx = Math.max(0, Math.min(4, (floorLv || 1) - 1));
+    const tierIdx = (state.mode === 'explore' && state.currentDungeonId === 'd2') ? 4 : Math.max(0, Math.min(4, (floorLv || 1) - 1));
     const pool = (BASE_EQUIPS_BY_FLOOR[tierIdx] && BASE_EQUIPS_BY_FLOOR[tierIdx][slot]) || BASE_EQUIPS[slot];
     const baseName = pool[Math.floor(Math.random() * pool.length)];
     let desc = '';
@@ -9930,7 +10110,9 @@ ${hName}はすっかり慣れた手つきで担架から転がり落ちた。` }
       chest.opened = true;
       // d1: 階層別ミミック / d2: Phase3まで見た目テーマ番号に応じた既存ミミックを暫定使用
       const mimicByFloor = ['goblin_trap', 'sludge_mimic', 'spore_mimic', 'cursed_coffin_mimic', 'pandora_abyss_mimic'];
-      const mKey = mimicByFloor[Math.max(0, Math.min(mimicByFloor.length - 1, visualFloorIdx()))] || 'goblin_trap';
+      const mKey = state.currentDungeonId === 'd2'
+        ? (D2_MIMIC_BY_FLOOR[Math.max(0, Math.min(D2_MIMIC_BY_FLOOR.length - 1, state.floorIdx || 0))] || 'd2_ice_mimic')
+        : (mimicByFloor[Math.max(0, Math.min(mimicByFloor.length - 1, state.floorIdx || 0))] || 'goblin_trap');
       const tpl = ENEMY_TEMPLATES[mKey] || ENEMY_TEMPLATES.goblin_trap;
       const d = DIFFICULTIES[state.difficulty];
       const maxHp = Math.round(tpl.hp * d.hpMult);
@@ -10282,9 +10464,28 @@ ${hName}はすっかり慣れた手つきで担架から転がり落ちた。` }
     bCutin.classList.add('show');
   }
 
+  // ---- 氷結障壁（ブレイク）----
+  function barrierAdjustDmg(e, dmg) {
+    if (!e) return dmg;
+    if ((e.brokenTurns || 0) > 0) return Math.max(1, Math.round(dmg * 1.5));
+    if ((e.barrier || 0) > 0) return Math.max(1, Math.round(dmg * 0.75));
+    return dmg;
+  }
+  function barrierBadgeText(e) {
+    if (!e || !e.alive) return '';
+    if ((e.brokenTurns || 0) > 0) return ' 💥BREAK';
+    if ((e.barrier || 0) > 0) return ` 🛡障壁 ×${e.barrier}`;
+    return '';
+  }
+  function initBarrierState(e, tpl) {
+    e.barrier = (tpl && tpl.barrierMax) || 0;
+    e.brokenTurns = 0;
+    e.phase2Triggered = false;
+  }
+
   function getEnemyScaledStats(tpl) {
     const d = DIFFICULTIES[state.difficulty];
-    const depthMult = state.floorIdx === 1 ? 1.15 : 1.0;
+    const depthMult = (state.currentDungeonId !== 'd2' && state.floorIdx === 1) ? 1.15 : 1.0;
     return {
       atk: Math.round(tpl.atk * d.atkMult * depthMult),
       def: Math.round(tpl.def * d.defMult),
@@ -10386,7 +10587,7 @@ ${hName}はすっかり慣れた手つきで担架から転がり落ちた。` }
         <div class="b-target-pin">▼ TARGET</div>
         <img class="b-e-sprite" src="${ASSET_URLS[e.type]}" alt="${e.label}" />
         <div class="b-e-mini">
-          <div class="b-e-mini-name">${e.label}</div>
+          <div class="b-e-mini-name">${e.label}${barrierBadgeText(e)}</div>
           <div class="b-e-mini-bar"><div class="b-e-mini-fill" style="width:${pct}%"></div></div>
         </div>
       `;
@@ -10411,7 +10612,7 @@ ${hName}はすっかり慣れた手つきで担架から転がり落ちた。` }
     const isSingleOnly = !!tpl.isBoss || !!tpl.isMidBoss || !!tpl.isSecret || !!enemy.isMimic;
     const count = isSingleOnly ? 1 : rollEnemyCount();
     const d = DIFFICULTIES[state.difficulty];
-    const depthMult = state.floorIdx === 1 ? 1.15 : 1.0;
+    const depthMult = (state.currentDungeonId !== 'd2' && state.floorIdx === 1) ? 1.15 : 1.0;
 
     const battleEnemies = [{
       uid: 'e0', type: enemy.type, label: tpl.name,
@@ -10419,6 +10620,7 @@ ${hName}はすっかり慣れた手つきで担架から転がり落ちた。` }
       enemyDouble: false, accDown: 0, defDown: 0, atkDown: 0, burnTurns: 0, poisoned: false,
       mapEnemy: enemy, isMimic: !!enemy.isMimic
     }];
+    initBarrierState(battleEnemies[0], tpl);
 
     for (let i = 1; i < count; i++) {
       const addType = Math.random() < 0.55 ? enemy.type : rollFloorEnemyType(state.floorIdx);
@@ -10430,6 +10632,7 @@ ${hName}はすっかり慣れた手つきで担架から転がり落ちた。` }
         enemyDouble: false, accDown: 0, defDown: 0, atkDown: 0, burnTurns: 0, poisoned: false,
         mapEnemy: null, isMimic: false
       });
+      initBarrierState(battleEnemies[battleEnemies.length - 1], addTpl);
     }
 
     const typeCounts = {};
@@ -10499,7 +10702,7 @@ ${hName}はすっかり慣れた手つきで担架から転がり落ちた。` }
     bName.textContent = isEnemyActSolo
       ? `⚡ ${hdrEnemy.label} の攻撃！`
       : (b.enemies.length > 1 ? `${hdrEnemy.label} (${b.enemies.filter((x) => x.alive).length}/${b.enemies.length}体)` : hdrEnemy.label);
-    bStatsTag.textContent = `ATK ${es.atk} / DEF ${es.def} / AGI ${es.agi}`;
+    bStatsTag.textContent = `ATK ${es.atk} / DEF ${es.def} / AGI ${es.agi}${barrierBadgeText(hdrEnemy)}`;
     bHpTxt.textContent = `${hdrEnemy.hp}/${hdrEnemy.maxHp}`;
     bHpFill.style.width = `${Math.max(0, (hdrEnemy.hp / hdrEnemy.maxHp) * 100)}%`;
     bDoubleBadge.classList.toggle('show', !!hdrEnemy.enemyDouble);
@@ -10524,6 +10727,8 @@ ${hName}はすっかり慣れた手つきで担架から転がり落ちた。` }
       if (!isActSlot) slot.classList.remove('act-enter');
       const pin = slot.querySelector('.b-target-pin');
       if (pin) pin.textContent = isActSlot ? '⚡ 攻撃中！' : '▼ TARGET';
+      const nmEl = slot.querySelector('.b-e-mini-name');
+      if (nmEl) nmEl.textContent = en.label + barrierBadgeText(en);
       const fill = slot.querySelector('.b-e-mini-fill');
       if (fill) fill.style.width = `${Math.max(0, Math.round((en.hp / en.maxHp) * 100))}%`;
     });
@@ -10990,6 +11195,7 @@ ${hName}はすっかり慣れた手つきで担架から転がり落ちた。` }
     if (isStrong) dmg = Math.max(1, Math.round(dmg * 0.15));
     if (isCrit) dmg = Math.round(dmg * 1.45);
 
+    dmg = barrierAdjustDmg(e, dmg);
     e.hp = Math.max(0, e.hp - dmg);
     let drainTxt = '';
     if (allowLifesteal && actor.stats.lifesteal > 0 && dmg > 0) {
@@ -11050,11 +11256,22 @@ ${hName}はすっかり慣れた手つきで担架から転がり落ちた。` }
     }
 
     const hitSpecial = isWeak || isCrit;
+    // 氷結障壁：弱点／クリティカルで1枚減少、0枚でBREAK（1ターン行動不能＋被ダメ1.5倍）
+    let barrierBroken = false;
+    if (hitSpecial && (e.barrier || 0) > 0 && e.hp > 0) {
+      e.barrier -= 1;
+      if (e.barrier <= 0) { e.barrier = 0; e.brokenTurns = 1; barrierBroken = true; }
+    }
     const canOneMore = hitSpecial && !b.oneMoreUsed;
     if (canOneMore) {
       b.oneMoreUsed = true;
       sound.seOneMore();
       showCutin(isWeak ? 'WEAK!! 1 MORE!' : 'CRITICAL!! 1 MORE!', false);
+    }
+    if (barrierBroken) {
+      try { sound.seUltimate(); } catch (err) {}
+      showCutin('BREAK!! 氷結障壁を粉砕！', true);
+      triggerShake(true);
     }
 
     const spEl = getEnemySpriteEl(targetIdx);
@@ -11063,7 +11280,7 @@ ${hName}はすっかり慣れた手つきで担架から転がり落ちた。` }
     spawnPop(`${tag}-${dmg}`, isWeak ? 'weak' : (isResist || isStrong ? 'resist' : (isCrit ? 'crit' : '')));
     bMsg.textContent = isStrong
       ? `${actor.name} の ${label}！ 強耐性で ${dmg} のみ！ 敵が激昂し2回行動の構え！`
-      : `${actor.name} の ${label}！ ${e.label} に ${dmg} ダメージ！${drainTxt}${canOneMore ? ' 【1 MORE!】' : ''}`;
+      : `${actor.name} の ${label}！ ${e.label} に ${dmg} ダメージ！${drainTxt}${canOneMore ? ' 【1 MORE!】' : ''}${barrierBroken ? ' 💥氷結障壁が砕けた！' : ''}`;
     if (isWeak) bQuote.textContent = tpl.quotes.weak;
     updateBattleUI();
     await wait(620);
@@ -11357,7 +11574,7 @@ ${hName}はすっかり慣れた手つきで担架から転がり落ちた。` }
         const yellBoost = (b.yellTurns || 0) > 0 ? 1.25 : 1.0;
         const dmgAll = Math.max(12, Math.round(actor.stats.atk * sk.mult * yellBoost * (0.95 + Math.random() * 0.12)));
         b.enemies.forEach((en) => {
-          if (en.alive) en.hp = Math.max(0, en.hp - dmgAll);
+          if (en.alive) en.hp = Math.max(0, en.hp - barrierAdjustDmg(en, dmgAll));
         });
         if (sk.partyDefTurns) b.partyDefTurns = Math.max(b.partyDefTurns || 0, sk.partyDefTurns);
         fxEngine.spawn(sk.fxKind || 'holy_judge', true);
@@ -11399,7 +11616,7 @@ ${hName}はすっかり慣れた手つきで担架から転がり落ちた。` }
         setBattleStageMode('aoe', -1);
         await wait(110);
         const dmgUlt = Math.max(25, Math.round(actor.stats.atk * sk.mult * 1.45 * (0.96 + Math.random() * 0.08)));
-        b.enemies.forEach((en) => { if (en.alive) en.hp = Math.max(0, en.hp - dmgUlt); });
+        b.enemies.forEach((en) => { if (en.alive) en.hp = Math.max(0, en.hp - barrierAdjustDmg(en, dmgUlt)); });
         const hRec = Math.round(actor.maxHp * 0.30);
         state.player.hp = Math.min(actor.maxHp, state.player.hp + hRec);
         b.heroHalfDmg = true;
@@ -11599,7 +11816,7 @@ ${hName}はすっかり慣れた手つきで担架から転がり落ちた。` }
         setBattleStageMode('aoe', -1);
         await wait(110);
         const dmgAll = Math.round(it.power * 1.2 * (0.95 + Math.random() * 0.1));
-        b.enemies.forEach((en) => { if (en.alive) en.hp = Math.max(0, en.hp - dmgAll); });
+        b.enemies.forEach((en) => { if (en.alive) en.hp = Math.max(0, en.hp - barrierAdjustDmg(en, dmgAll)); });
         fxEngine.spawn('fire', true); sound.seBomb();
         spawnPop(`全体 -${dmgAll}`, 'crit');
         bMsg.textContent = `${actor.name} は ${it.name} を投擲！ 敵全体に貫通爆炎 ${dmgAll} ダメージ！`;
@@ -11614,7 +11831,7 @@ ${hName}はすっかり慣れた手つきで担架から転がり落ちた。` }
       await wait(90);
       const dmg = Math.round(it.power * 1.2 * (0.95 + Math.random() * 0.1));
       if (it.inflictParalyze && Math.random() < 0.7) { e.accDown = Math.max(e.accDown || 0, 2); }
-      e.hp = Math.max(0, e.hp - dmg);
+      e.hp = Math.max(0, e.hp - barrierAdjustDmg(e, dmg));
       fxEngine.spawn('almighty', true); spawnSfxWord('almighty', true); triggerShake(true);
       sound.seAlmighty();
       const spEl = getEnemySpriteEl(b.targetIdx);
@@ -11960,6 +12177,16 @@ ${hName}はすっかり慣れた手つきで担架から転がり落ちた。` }
     for (let idx = 0; idx < b.enemies.length; idx++) {
       const e = b.enemies[idx];
       if (!e.alive) continue;
+      if ((e.brokenTurns || 0) > 0) {
+        // 障壁崩壊：このターンの行動を完全スキップし、ターン終了時にBREAK状態を解除
+        setBattleStageMode('solo_act', idx);
+        bTurnTxt.textContent = `ENEMY TURN // ${e.label} は動けない`;
+        bMsg.textContent = `${e.label} は障壁崩壊の衝撃で身動きが取れない！`;
+        updateBattleUI();
+        await wait(700);
+        e.brokenTurns = 0;
+        continue;
+      }
       setBattleStageMode('solo_act', idx);
       await wait(210);
       const tpl = ENEMY_TEMPLATES[e.type];
@@ -12062,7 +12289,7 @@ ${hName}はすっかり慣れた手つきで担架から転がり落ちた。` }
           if (counterActor && !counterActor.down) {
             const cm = b.coverMeta[coveredByIdx];
             const cDmg = Math.max(2, Math.round(counterActor.stats.atk * cm.counterMult - es.def * 0.4));
-            e.hp = Math.max(0, e.hp - cDmg);
+            e.hp = Math.max(0, e.hp - barrierAdjustDmg(e, cDmg));
             fxEngine.spawn('evo_aegis', false);
             sound.seEvoAegis();
             spawnSfxWord('evo_aegis', false);
@@ -12111,6 +12338,23 @@ ${hName}はすっかり慣れた手つきで担架から転がり落ちた。` }
       }
     }
     setBattleStageMode('normal', -1);
+
+    // フェーズ2：HP50%以下になった最初のターン終了時に氷結障壁を再展開
+    for (const pe of b.enemies) {
+      const ptpl = ENEMY_TEMPLATES[pe.type];
+      if (pe.alive && ptpl && ptpl.phase2 && !pe.phase2Triggered && pe.hp <= pe.maxHp * 0.5) {
+        pe.phase2Triggered = true;
+        pe.barrier = Math.max(2, (ptpl.barrierMax || 2) - 1);
+        pe.brokenTurns = 0;
+        try { sound.seUltimate(); } catch (err) {}
+        showCutin('PHASE 2!! 氷結障壁 再展開！', true);
+        triggerShake(true);
+        bQuote.textContent = (ptpl.quotes && ptpl.quotes.phase2) || '';
+        bMsg.textContent = `${pe.label} が本気を出した！ 🛡氷結障壁が ${pe.barrier} 枚再展開された！`;
+        updateBattleUI();
+        await wait(1100);
+      }
+    }
 
     // 毒スリップ（主人公）
     if (state.player.status === 'poison' && state.player.hp > 1) {
