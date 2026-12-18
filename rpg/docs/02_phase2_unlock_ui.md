@@ -24,3 +24,10 @@
 ## 注意
 - iPhone Safari: モーダル誤タップ・スクロール干渉対策。
 - iron_key_sealed 付与箇所は game.html 11570行付近で確認。
+
+## 実装結果（完了）
+- `buildDungeonCardHtml(dId,…)`: d1/d2カード共通。d2は未解放=ロック表示＋「🔑 キーアイテムを入力して封印を解く」、解放済=5列×2行グリッド(`.ft-row.grid5`)。出撃は `[data-depart]` で `state.currentDungeonId` を切替えて `departToDungeon()`。
+- 封印解除モーダル `#unlockKeyOverlay`（input `#unlockKeyInput`／所持キーのチップ補完／封印を解く／キャンセル）。入力は NFKC正規化＋trim。背景タップでは閉じない（誤タップ対策）、入力は16px（iOS自動ズーム防止）。
+- 判定: 未所持=SE＋マスター拒否文、所持＋名称不一致=専用文、所持＋一致=解放（キー非消費、`maxReachedDungeonTier=max(..,2)`、保存）。
+- `D2_EVENTS[]` に `d2_unlock`（9場面）を定義。解放時に1回だけ再生→報酬(hi_potion×2, crimson_bomb×2, ice_crystal×3)付与。`claimedDungeonEvents` で重複防止。記録タブに「🧊 蒼氷の古代神殿 イベント記録」を追加し回想可。Phase4で節目6本を `D2_EVENTS` に追記するだけでよい。
+- 検証(Playwright 390×800): 拒否/不一致/チップ補完/解放/イベント再生/報酬/d2出撃/d1出撃/記録回想、コンソールエラー0。

@@ -1690,6 +1690,26 @@
   }
   .ft-btn.active { border-color: #f59e0b; background: #42280f; color: #fde68a; }
   .ft-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+  .ft-row.grid5 { display: grid; grid-template-columns: repeat(5, 1fr); }
+  .ft-row.grid5 .ft-btn { padding-left: 2px; padding-right: 2px; text-align: center; }
+  .t-card.dungeon-locked { filter: saturate(0.55) brightness(0.9); border-style: dashed; }
+  .t-card.dungeon-d2 { border-color: #5ab8e6; box-shadow: 0 0 14px rgba(90, 184, 230, 0.22); }
+  /* キーアイテム入力による封印解除モーダル */
+  #unlockKeyOverlay { z-index: 126; background: rgba(4, 8, 14, 0.9); padding: 12px; }
+  #unlockKeyOverlay .save-modal-box { max-width: 460px; border-color: #4e9fcf; }
+  #unlockKeyOverlay .save-modal-title { color: #bfe9ff; }
+  .uk-input {
+    width: 100%; box-sizing: border-box; padding: 10px 12px; font-size: 16px; /* 16px: iOSの自動ズーム防止 */
+    background: #0b1219; color: #e8f6ff; border: 1px solid #4e9fcf; border-radius: 8px;
+  }
+  .uk-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .uk-chip {
+    min-height: 40px; padding: 8px 12px; font-size: 13px; border-radius: 20px; cursor: pointer;
+    background: rgba(78, 159, 207, 0.16); color: #cdeeff; border: 1px solid #4e9fcf; touch-action: manipulation;
+  }
+  .uk-msg { font-size: 12.5px; line-height: 1.6; padding: 8px 10px; border-radius: 6px; display: none; white-space: pre-wrap; }
+  .uk-msg.show { display: block; }
+  .uk-msg.err { background: rgba(255, 80, 100, 0.14); border: 1px solid rgba(255, 80, 100, 0.55); color: #ffd0d6; }
   .key-empty-box {
     padding: 14px; border-radius: 10px; border: 1px dashed #6b5233;
     background: rgba(20, 15, 10, 0.65); color: #cbd5e1; font-size: 12.5px; line-height: 1.65;
@@ -2983,6 +3003,25 @@
           <button id="btnUploadSaveFile" type="button">📤 ファイル読込</button>
         </div>
         <input id="saveFileInput" type="file" accept=".json,.txt,application/json,text/plain" style="display:none;" />
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- キーアイテム入力による封印解除モーダル -->
+<div id="unlockKeyOverlay" class="full-overlay">
+  <div class="save-modal-box">
+    <div class="save-modal-head">
+      <div class="save-modal-title">🔑 封印の扉</div>
+    </div>
+    <div class="save-modal-body">
+      <div class="t-muted" style="line-height:1.6">難易度1の最深部で手に入れたキーアイテムの名前を入力するか、所持キーアイテムから選択して封印を解いてください。</div>
+      <input id="unlockKeyInput" class="uk-input" type="text" placeholder="キーアイテム名を入力..." autocomplete="off" autocapitalize="off" spellcheck="false" />
+      <div id="unlockKeyChips" class="uk-chips"></div>
+      <div id="unlockKeyMsg" class="uk-msg err"></div>
+      <div class="cm-btns">
+        <button id="btnUnlockKeyCancel" type="button" class="t-btn">キャンセル</button>
+        <button id="btnUnlockKeyExec" type="button" class="t-btn primary">封印を解く</button>
       </div>
     </div>
   </div>
@@ -5465,6 +5504,14 @@
   function getActiveFloorDefs() { return getActiveDungeonDef().floors; }
   function getDungeonFloorCount(dungeonId) { return (DUNGEON_DEFS[dungeonId || state.currentDungeonId] || DUNGEON_DEFS.d1).floors.length; }
   // d1 は既存のトップレベル項目(state自身)を、d2 は dungeonProgress.d2 を返す（d1互換維持）
+  function getCurrentProgressOf(dungeonId) {
+    if (dungeonId !== 'd2') return state;
+    const prev = state.currentDungeonId;
+    state.currentDungeonId = 'd2';
+    const r = getCurrentProgress();
+    state.currentDungeonId = prev;
+    return r;
+  }
   function getCurrentProgress() {
     if (state.currentDungeonId !== 'd2') return state;
     if (!state.dungeonProgress || !state.dungeonProgress.d2) {
@@ -6554,6 +6601,122 @@ ${hName}はすっかり慣れた手つきで担架から転がり落ちた。` }
     const el = document.getElementById('saveModalOverlay');
     if (el) el.classList.remove('active');
   }
+
+  // ---- 新ダンジョン(d2)関連イベント定義（Phase4で節目イベント6本を追加）----
+  const D2_EVENTS = [
+    {
+      id: 'd2_unlock', title: '古鉄鍵が導く蒼氷の門',
+      rewardSummary: 'ハイポーション ×2 ＋ 紅蓮の魔導爆弾 ×2 ＋ 蒼氷の結晶 ×3',
+      grant() { addConsumableItem('hi_potion', 2); addConsumableItem('crimson_bomb', 2); state.materials.ice_crystal = (state.materials.ice_crystal || 0) + 3; },
+      buildScenes(hName, hKey) {
+        const T = { bg: 'bg_isekai_tavern', bgm: 'tavern_home', bgmLbl: '♪ 拠点「黒猫亭」の日常' };
+        const hero = (active, anim) => ({ key: hKey, role: hName, active, ...(anim ? { anim } : {}) });
+        const master = (active, anim) => ({ key: 'tavern_master', role: 'マスター', active, ...(anim ? { anim } : {}) });
+        const patron = (active, anim) => ({ key: 'comp_dwarf_m1', role: '常連ドワーフ', active, ...(anim ? { anim } : {}) });
+        const act = '古鉄鍵が導く蒼氷の門';
+        return [
+          { act, ...T, speaker: 'ナレーション', spCls: 'narr', sfx: 'カチリ…', sfxCls: 'heal', flash: true, cast: [hero(true, 'pop'), master(false)],
+            text: `酒場「黒猫亭」の地下。埃をかぶった封印扉の前で、${hName}は『封鎖区の古鉄鍵』を鍵穴へ差し込んだ。
+――鍵は吸い込まれるように回り、扉の奥から白い息が溢れ出す。` },
+          { act, ...T, speaker: 'ナレーション', spCls: 'narr', sfx: 'ビュオォォ…', sfxCls: 'curse', flash: true, cast: [hero(true, 'shake'), master(false)],
+            text: `ゴゴゴ……と重い扉が開き、肌を刺す冷気が地下室を満たした。
+壁に霜が走り、階段の奥に青白い光が揺れている。` },
+          { act, ...T, speaker: '酒場のマスター', spCls: 'master', sfx: 'ガタッ！', sfxCls: 'phys', cast: [hero(false), master(true, 'shake')],
+            text: `「……マジかよ。ウチの地下にこんな扉があったとはな。先代のオヤジが『絶対に開けるな』と言ってた理由がやっと分かったぜ。」` },
+          { act, ...T, speaker: '酒場の常連客', spCls: 'patron', cast: [hero(false), patron(true, 'pop')],
+            text: `「ひえぇ、寒ぃ！ こりゃあ古代の氷の神殿じゃ。昔話に聞いたことがあるわい。奥へ進むほど凍てつく魔物が待っておる、とな。」` },
+          { act, ...T, speaker: hName, spCls: '', cast: [hero(true, 'pop'), master(false)],
+            text: `「古鉄鍵はこの扉のための鍵だったのか……。マスター、この先はどうなってるんですか？」` },
+          { act, ...T, speaker: '酒場のマスター', spCls: 'master', cast: [hero(false), master(true)],
+            text: `「『蒼氷の古代神殿』――全10階層の新ダンジョンだ。地下道よりも敵は手強いし、奴らはボス級になると『氷結障壁』って硬い氷の壁を張りやがる。弱点を突くか会心を叩き込めば、障壁は砕けるぜ。」` },
+          { act, ...T, speaker: '酒場のマスター', spCls: 'master', sfx: 'ドンッ！', sfxCls: 'heal', cast: [hero(false), master(true, 'pop')],
+            text: `「それとな、神殿で拾える『蒼氷の結晶』を持ってくりゃ、ウチの鍛冶場で装備を+5まで強化してやる。いらねえ装備を分解して結晶にすることもできるぞ。」` },
+          { act, ...T, speaker: hName, spCls: '', cast: [hero(true, 'pop'), master(false)],
+            text: `「強化……！ それは心強いです。必ず結晶を持ち帰ります！」` },
+          { act: '封印解除報酬獲得', bg: 'bg_dungeon_entrance', bgm: 'dungeon_b2', bgmLbl: '♪ 蒼氷の入口', speaker: 'ナレーション', spCls: 'narr', sfx: 'GET!!', sfxCls: 'heal', cast: [hero(true, 'pop')],
+            text: `🎁 ハイポーション ×2 ／ 紅蓮の魔導爆弾 ×2 ／ 蒼氷の結晶 ×3 を受け取った！
+酒場の「出撃」タブに『蒼氷の古代神殿（ダンジョン難易度：2）』が追加された！` }
+        ];
+      }
+    }
+  ];
+
+  // ---- 封印解除モーダル（alert/prompt不使用）----
+  const D2_UNLOCK_KEY_ID = 'iron_key_sealed';
+  const D2_UNLOCK_KEY_NAME = '封鎖区の古鉄鍵';
+  function showUnlockKeyMsg(txt) {
+    const el = document.getElementById('unlockKeyMsg');
+    el.textContent = txt;
+    el.classList.toggle('show', !!txt);
+  }
+  function openUnlockKeyModal() {
+    const input = document.getElementById('unlockKeyInput');
+    input.value = '';
+    showUnlockKeyMsg('');
+    const chips = document.getElementById('unlockKeyChips');
+    chips.innerHTML = '';
+    const keys = Array.isArray(state.player.keyItems) ? state.player.keyItems : [];
+    if (keys.length === 0) {
+      const none = document.createElement('div');
+      none.className = 't-muted';
+      none.textContent = '所持キーアイテム：なし';
+      chips.appendChild(none);
+    } else {
+      keys.forEach((k) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'uk-chip';
+        b.textContent = `🔑 ${k.name}`;
+        b.addEventListener('click', () => { input.value = k.name; showUnlockKeyMsg(''); });
+        chips.appendChild(b);
+      });
+    }
+    document.getElementById('unlockKeyOverlay').classList.add('active');
+  }
+  function closeUnlockKeyModal() {
+    document.getElementById('unlockKeyOverlay').classList.remove('active');
+  }
+  function playDungeonEvent(ev, onDone) {
+    const hName = state.player.profile.name || '名無しの現代人';
+    const hKey = getHeroPortraitKey(state.player.profile.gender, state.player.profile.age);
+    startCustomEvent(ev.buildScenes(hName, hKey), onDone);
+  }
+  function tryUnlockDungeonD2() {
+    const input = document.getElementById('unlockKeyInput');
+    const name = String(input.value || '').normalize('NFKC').trim();
+    const hasKey = (state.player.keyItems || []).some((k) => k.id === D2_UNLOCK_KEY_ID);
+    if (!hasKey) {
+      const msg = `名前だけ知ってても扉は開かねえぞ！古びた地下道B5Fのマスターボスから『${D2_UNLOCK_KEY_NAME}』の現物を奪ってこい！`;
+      sound.seResist();
+      showUnlockKeyMsg(`「${msg}」`);
+      setMasterSpeech(`「${msg}」`);
+      return;
+    }
+    if (name !== D2_UNLOCK_KEY_NAME) {
+      sound.seResist();
+      showUnlockKeyMsg('その名前では封印が反応しないようだ……所持しているキーアイテム名を確認しよう。');
+      return;
+    }
+    // 解放成功（キーアイテムは消費せず記念として保持）
+    state.unlockedDungeons.d2 = true;
+    state.maxReachedDungeonTier = Math.max(state.maxReachedDungeonTier || 1, 2);
+    saveGame();
+    closeUnlockKeyModal();
+    try { sound.seVictory(); } catch (e) {}
+    const ev = D2_EVENTS.find((x) => x.id === 'd2_unlock');
+    const finish = () => openTavern('depart', '「ようこそ、蒼氷の古代神殿へ。装備と回復薬は万全か？ 寒さにやられるなよ。」');
+    if (ev && !state.claimedDungeonEvents.d2_unlock) {
+      state.claimedDungeonEvents.d2_unlock = true;
+      saveGame();
+      playDungeonEvent(ev, () => { ev.grant(); saveGame(); finish(); if (bagSwapQueue.length > 0 && !bagSwapActive) openNextBagSwapModal(); });
+    } else {
+      finish();
+    }
+  }
+  document.getElementById('btnUnlockKeyExec').addEventListener('click', tryUnlockDungeonD2);
+  document.getElementById('btnUnlockKeyCancel').addEventListener('click', closeUnlockKeyModal);
+  document.getElementById('unlockKeyInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); tryUnlockDungeonD2(); } });
+  // ※誤タップ防止のため、背景タップでは閉じない（ボタン操作のみ）
 
   // 汎用確認モーダル
   let confirmCb = null;
@@ -13141,6 +13304,42 @@ ${hName}はすっかり慣れた手つきで担架から転がり落ちた。` }
     }
   });
 
+  // 出撃タブのダンジョンカード（d1/d2共通。d2は未解放時ロック表示＋封印解除ボタン）
+  function buildDungeonCardHtml(dId, totalFee, canPay) {
+    const def = DUNGEON_DEFS[dId];
+    const unlocked = !!(state.unlockedDungeons && state.unlockedDungeons[dId]) || dId === 'd1';
+    const isD2 = dId === 'd2';
+    if (!unlocked) {
+      return `
+        <div class="t-card dungeon-locked dungeon-d2" style="margin-bottom:10px">
+          <div class="t-row"><strong style="font-size:15px;color:#9cc7de">🔒 ${def.name}（ダンジョン難易度：${def.tier}）</strong></div>
+          <div class="t-muted">固く閉ざされた氷の封印扉。難易度1の最深部で手に入れた鍵が必要だ。</div>
+          <div class="t-row" style="margin-top:6px"><button type="button" id="btnOpenUnlockKey" class="t-btn cyan">🔑 キーアイテムを入力して封印を解く</button></div>
+        </div>`;
+    }
+    const prog = isD2 ? getCurrentProgressOf('d2') : state;
+    const n = def.floors.length;
+    const sel = Math.max(0, Math.min(prog.unlockedFloorIdx || 0, prog.selectedStartFloor || 0));
+    const desc = isD2
+      ? '古の氷に閉ざされた全10層の神殿。ボス級は氷結障壁を纏い、奥へ進むほど寒波が強まる。'
+      : '街の地下に広がる古びた迷宮。奥へ進むほど危険な魔物が棲みつくという。';
+    return `
+        <div class="t-card ${isD2 ? 'dungeon-d2' : 'r-Rare'}" style="margin-bottom:10px">
+          <div class="t-row"><strong style="font-size:15px;color:${isD2 ? '#bfe9ff' : '#fde68a'}">${def.name}（ダンジョン難易度：${def.tier}）</strong></div>
+          <div class="t-muted">${desc}</div>
+          <div class="ft-row ${isD2 ? 'grid5' : ''}">
+            ${def.floors.map((_, fi) => {
+              const fu = fi <= (prog.unlockedFloorIdx || 0);
+              return `<button type="button" class="ft-btn ${fi === sel ? 'active' : ''}" data-dg="${dId}" data-ft="${fi}" ${!fu ? 'disabled' : ''}>${fu ? `⚡ B${fi + 1}F` : `🔒 B${fi + 1}F`}</button>`;
+            }).join('')}
+          </div>
+          <div class="t-row" style="margin-top:6px">
+            <div>出撃先：<b>B${sel + 1}Fスタート地点</b> ／ 編成：<b>${getPartySize()}人</b> ／ 依頼料：<b style="color:#fbbf24">${totalFee} G</b></div>
+            <button type="button" data-depart="${dId}" class="t-btn primary" ${!canPay ? 'disabled' : ''}>B${sel + 1}Fへ出発する（${totalFee} G）</button>
+          </div>
+        </div>`;
+  }
+
   function renderTavern() {
     const p = state.player;
     const st = getPlayerStats();
@@ -13177,37 +13376,31 @@ ${hName}はすっかり慣れた手つきで担架から転がり落ちた。` }
       const sec = document.createElement('div');
       sec.className = 't-sec';
       sec.innerHTML = `
-        <div class="t-sec-title"><span>⚔ 挑めるダンジョン（現在1か所）</span><span class="t-badge">ゲーム難易度: ${state.difficulty}</span></div>
-        <div class="t-card r-Rare" style="margin-bottom:10px">
-          <div class="t-row">
-            <strong style="font-size:15px;color:#fde68a">古びた地下道（ダンジョン難易度：1）</strong>
-          </div>
-          <div class="t-muted">街の地下に広がる古びた迷宮。奥へ進むほど危険な魔物が棲みつくという。</div>
-          <div class="ft-row" id="ftFloorRow">
-            ${[0,1,2,3,4].map((fi) => {
-              const unlocked = fi <= (state.unlockedFloorIdx || 0);
-              const active = fi === (state.selectedStartFloor || 0);
-              return `<button type="button" class="ft-btn ${active ? 'active' : ''}" data-ft="${fi}" ${!unlocked ? 'disabled' : ''}>${unlocked ? `⚡ B${fi+1}F` : `🔒 B${fi+1}F`}</button>`;
-            }).join('')}
-          </div>
-          <div class="t-row" style="margin-top:6px">
-            <div>出撃先：<b>B${(state.selectedStartFloor || 0) + 1}Fスタート地点</b> ／ 編成：<b>${getPartySize()}人</b> ／ 依頼料：<b style="color:#fbbf24">${totalFee} G</b></div>
-            <button id="btnDepartNow" class="t-btn primary" ${!canPay ? 'disabled' : ''}>B${(state.selectedStartFloor || 0) + 1}Fへ出発する（${totalFee} G）</button>
-          </div>
-        </div>
+        <div class="t-sec-title"><span>⚔ 挑めるダンジョン（現在${state.unlockedDungeons && state.unlockedDungeons.d2 ? 2 : 1}か所）</span><span class="t-badge">ゲーム難易度: ${state.difficulty}</span></div>
+        ${buildDungeonCardHtml('d1', totalFee, canPay)}
+        ${buildDungeonCardHtml('d2', totalFee, canPay)}
         <div class="t-sec-title"><span>現在の出撃パーティ（最大4人）</span><span class="t-muted">装備バッグ上限：主人公 ${p.bag.length}/${getHeroBagCap()}枠</span></div>
         <div class="t-grid" id="departPartyGrid"></div>
       `;
       body.appendChild(sec);
       sec.querySelectorAll('[data-ft]').forEach((b) => b.addEventListener('click', () => {
+        const dId = b.dataset.dg || 'd1';
         const fi = Number(b.dataset.ft);
-        if (fi <= (state.unlockedFloorIdx || 0)) {
-          state.selectedStartFloor = fi;
+        const prog = dId === 'd2' ? state.dungeonProgress.d2 : state;
+        if (fi <= (prog.unlockedFloorIdx || 0)) {
+          prog.selectedStartFloor = fi;
           saveGame();
           renderTavern();
         }
       }));
-      sec.querySelector('#btnDepartNow').addEventListener('click', departToDungeon);
+      sec.querySelectorAll('[data-depart]').forEach((b) => b.addEventListener('click', () => {
+        const dId = b.dataset.depart;
+        if (!DUNGEON_DEFS[dId] || !(state.unlockedDungeons && state.unlockedDungeons[dId])) return;
+        state.currentDungeonId = dId;
+        departToDungeon();
+      }));
+      const btnUk = sec.querySelector('#btnOpenUnlockKey');
+      if (btnUk) btnUk.addEventListener('click', openUnlockKeyModal);
 
       const grid = sec.querySelector('#departPartyGrid');
       getPartyMembers().forEach((m, mIdx) => {
@@ -13945,6 +14138,8 @@ ${hName}はすっかり慣れた手つきで担架から転がり落ちた。` }
         </div>
         <div class="t-sec-title"><span>🏰 踏破イベント記録</span><span class="t-muted">解放 ${Object.keys(state.claimedFloorClearEvents || {}).length}件</span></div>
         <div class="t-grid" id="floorClearGrid" style="margin-bottom:14px"></div>
+        ${state.unlockedDungeons && state.unlockedDungeons.d2 ? `<div class="t-sec-title"><span>🧊 蒼氷の古代神殿 イベント記録</span><span class="t-muted">解放 ${D2_EVENTS.filter((e) => state.claimedDungeonEvents[e.id]).length}/${D2_EVENTS.length}件</span></div>
+        <div class="t-grid" id="d2EventGrid" style="margin-bottom:14px"></div>` : ''}
         <div class="t-sec-title"><span>💀 主人公の死亡記録</span><span class="t-pill death">累計 ${state.heroDeaths || 0} 回</span></div>
         <div class="t-muted" style="margin-bottom:8px">${deathComment}</div>
         <div class="t-grid" id="reliefGrid" style="margin-bottom:14px"></div>
@@ -13991,6 +14186,26 @@ ${hName}はすっかり慣れた手つきで担架から転がり落ちた。` }
         const hKey = getHeroPortraitKey(p.profile.gender, p.profile.age);
         startCustomEvent(ev.buildScenes(hName, hKey), () => openTavern('records'));
       }));
+
+      const d2g = sec.querySelector('#d2EventGrid');
+      if (d2g) {
+        D2_EVENTS.forEach((ev) => {
+          const done = !!state.claimedDungeonEvents[ev.id];
+          const card = document.createElement('div');
+          card.className = done ? 't-card' : 't-card masked-rec';
+          card.innerHTML = done
+            ? `<div class="t-row"><b>${ev.title}</b><span class="t-badge">達成済</span></div>
+               <div class="t-muted">${ev.rewardSummary}</div>
+               <button class="t-btn cyan" data-replayd2="${ev.id}">📖 イベントを見返す</button>`
+            : `<div class="t-row"><b>🔒 ？？？</b><span class="t-badge">未解放</span></div>
+               <div class="t-muted">条件を満たすと記録が解放されます。</div>`;
+          d2g.appendChild(card);
+        });
+        d2g.querySelectorAll('[data-replayd2]').forEach((b) => b.addEventListener('click', () => {
+          const ev = D2_EVENTS.find((x) => x.id === b.dataset.replayd2);
+          if (ev) playDungeonEvent(ev, () => openTavern('records'));
+        }));
+      }
 
       const rg = sec.querySelector('#reliefGrid');
       DEATH_RELIEF_MILESTONES.forEach((m) => {
